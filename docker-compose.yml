@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  pyai-organize:
+    image: ghcr.io/itsmaxyd/pyai-organize:latest
+    container_name: pyai-organize
+    
+    # Uncomment to build locally instead of pulling from registry
+    # build:
+    #   context: .
+    #   dockerfile: Dockerfile
+    
+    environment:
+      # API Keys (set these or use .env file)
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - TMDB_API_KEY=${TMDB_API_KEY:-}
+      - OMDB_API_KEY=${OMDB_API_KEY:-}
+      
+      # Database location (inside container)
+      - DATABASE_PATH=/data/video_organizer.db
+      - LOG_LEVEL=INFO
+    
+    volumes:
+      # Configuration file
+      - ./config.yaml:/app/config.yaml:ro
+      
+      # Data persistence (database and logs)
+      - ./data:/data
+      
+      # Source videos (read-only recommended for safety)
+      - /path/to/your/videos:/videos:ro
+      
+      # Organized output
+      - /path/to/organized:/organized
+    
+    # Override default command - examples:
+    # command: scan
+    # command: extract
+    # command: classify
+    # command: organize
+    # command: full
+    command: --help
+    
+    # Restart policy
+    restart: unless-stopped
+    
+    # Resource limits (adjust as needed)
+    deploy:
+      resources:
+        limits:
+          cpus: '4'
+          memory: 4G
+        reservations:
+          cpus: '2'
+          memory: 2G
+    
+    # User/Group ID (match your host user)
+    user: "1000:1000"
+
+# Example for running specific commands:
+# docker-compose run --rm pyai-organize scan
+# docker-compose run --rm pyai-organize extract
+# docker-compose run --rm pyai-organize classify
+# docker-compose run --rm pyai-organize organize
+# docker-compose run --rm pyai-organize full
+

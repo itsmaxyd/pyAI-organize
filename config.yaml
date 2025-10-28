@@ -1,0 +1,86 @@
+# Video File Organizer Configuration
+
+# Source directories to scan (can add multiple)
+source_directories:
+  - /path/to/your/videos/folder1
+  - /path/to/your/videos/folder2
+
+# Where to organize files
+output_directory: /path/to/organized/videos
+
+# Organization template
+# Available variables: {category}, {title}, {year}, {season}, {episode}, {quality}, {ext}
+organization_template: "{category}/{title}/{season}/S{season:02d}E{episode:02d} - {title}.{ext}"
+
+# Movie template
+movie_template: "{category}/{title} ({year})/{title} ({year}) - {quality}.{ext}"
+
+# Categories for classification
+categories:
+  - Movies
+  - TV Shows
+  - Documentaries
+  - YouTube Videos
+  - Tutorials
+  - Music Videos
+  - Anime
+  - Shorts
+  - Other
+
+# LLM Configuration
+llm:
+  provider: "openai"  # Options: "openai" or "anthropic"
+  model: "gpt-4o-mini"  # Cost-effective option
+  batch_size: 15  # Files to process per API call
+  temperature: 0.1  # Lower = more consistent
+  max_tokens: 4000
+
+# Processing Configuration
+processing:
+  max_concurrent_metadata: 10  # Parallel metadata extraction
+  max_concurrent_hash: 4  # Parallel file hashing
+  chunk_size: 1000  # Files to process in each batch
+  skip_hidden_files: true
+  
+# Supported video extensions
+video_extensions:
+  - .mp4
+  - .mkv
+  - .avi
+  - .mov
+  - .wmv
+  - .flv
+  - .webm
+  - .m4v
+  - .mpg
+  - .mpeg
+  - .3gp
+  - .ts
+  - .m2ts
+
+# Duplicate Detection
+duplicates:
+  strategy: "keep_highest_quality"  # Options: keep_highest_quality, keep_oldest, keep_newest, manual
+  duration_tolerance: 2  # Seconds tolerance for duration matching
+  similarity_threshold: 0.85  # Filename similarity threshold (0-1)
+  
+# Web API Configuration
+web_apis:
+  enabled: true
+  tmdb_enabled: true
+  omdb_enabled: false
+  confidence_threshold: 0.8  # Only fetch metadata for high-confidence matches
+  rate_limit_delay: 0.25  # Seconds between API calls
+
+# Safety
+safety:
+  dry_run: true  # Always preview changes first
+  create_backup: true  # Create file listing before changes
+  verify_space: true  # Check destination has enough space
+  
+# Logging
+logging:
+  console_level: "INFO"  # DEBUG, INFO, WARNING, ERROR
+  file_level: "DEBUG"
+  log_file: "./organizer.log"
+
