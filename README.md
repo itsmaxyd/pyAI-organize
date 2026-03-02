@@ -1,4 +1,4 @@
-# Video File Organizer with AI
+# AutoArchivist
 
 An intelligent, high-performance video file organization system that uses AI (LLM) to automatically classify and organize large video collections. Built for handling 50,000+ files with smart duplicate detection, metadata extraction, and web API enrichment.
 
@@ -24,10 +24,10 @@ An intelligent, high-performance video file organization system that uses AI (LL
 
 ```bash
 # Pull from GitHub Container Registry
-docker pull ghcr.io/itsmaxyd/pyai-organize:latest
+docker pull ghcr.io/itsmaxyd/autoarchivist:latest
 
 # Or use docker-compose (see DOCKER.md for details)
-docker-compose run --rm pyai-organize --help
+docker-compose run --rm autoarchivist --help
 ```
 
 See [DOCKER.md](DOCKER.md) for complete Docker documentation.
