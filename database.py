@@ -24,7 +24,7 @@ class Database:
         try:
             yield conn
             conn.commit()
-        except Exception as e:
+        except sqlite3.Error as e:
             conn.rollback()
             raise e
         finally:
@@ -204,7 +204,9 @@ class Database:
             # Get the file_id
             cursor.execute("SELECT id FROM files WHERE file_path = ?", (str(path),))
             result = cursor.fetchone()
-            return result[0] if result else cursor.lastrowid
+            if not result:
+                raise sqlite3.Error(f"Failed to retrieve ID for file: {file_path}")
+            return result[0]
     
     def update_file_hash(self, file_id: int, quick_hash: str, full_hash: Optional[str] = None):
         """Update file hashes."""

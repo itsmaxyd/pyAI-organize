@@ -132,15 +132,7 @@ Important:
         return prompt
     
     async def classify_batch_openai(self, files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """
-        Classify a batch of files using OpenAI API.
-        
-        Args:
-            files: List of file information
-        
-        Returns:
-            List of classifications
-        """
+        """Classify a batch of files using OpenAI API."""
         prompt = self.build_classification_prompt(files)
         
         try:
@@ -155,33 +147,24 @@ Important:
                 response_format={"type": "json_object"} if "gpt-4" in self.config.llm.model else None
             )
             
-            # Track usage
-            if hasattr(response, 'usage'):
-                self.total_tokens += response.usage.total_tokens
-                
-                # Estimate cost (GPT-4o-mini pricing)
-                input_cost = response.usage.prompt_tokens * 0.15 / 1_000_000
-                output_cost = response.usage.completion_tokens * 0.60 / 1_000_000
-                self.total_cost += input_cost + output_cost
+            # Track usage and cost
+            usage = getattr(response, 'usage', None)
+            if usage:
+                self.total_tokens += usage.total_tokens
+                # GPT-4o-mini pricing: $0.15/1M input, $0.60/1M output
+                self.total_cost += (usage.prompt_tokens * 0.15 + usage.completion_tokens * 0.60) / 1_000_000
             
-            # Parse response
             content = response.choices[0].message.content
-            
-            # Handle both wrapped and unwrapped JSON
+            if not content:
+                console.print("[red]Empty response from OpenAI[/red]")
+                return []
+
             try:
                 result = json.loads(content)
-                if isinstance(result, dict) and 'classifications' in result:
-                    return result['classifications']
-                elif isinstance(result, list):
-                    return result
-                else:
-                    console.print(f"[yellow]Unexpected response format: {content[:100]}...[/yellow]")
-                    return []
+                return result.get('classifications') if isinstance(result, dict) else result
             except json.JSONDecodeError:
-                # Try to extract JSON array from response
                 import re
-                json_match = re.search(r'\[.*\]', content, re.DOTALL)
-                if json_match:
+                if json_match := re.search(r'\[.*\]', content, re.DOTALL):
                     return json.loads(json_match.group())
                 console.print(f"[red]Failed to parse JSON: {content[:100]}...[/red]")
                 return []

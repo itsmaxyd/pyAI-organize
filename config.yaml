@@ -2,11 +2,10 @@
 
 # Source directories to scan (can add multiple)
 source_directories:
-  - /path/to/your/videos/folder1
-  - /path/to/your/videos/folder2
+  - /run/media/max/Work/Porn/Desi/Indian Porn Scandle Pack/
 
 # Where to organize files
-output_directory: /path/to/organized/videos
+output_directory: /run/media/max/Work/Porn/Desi/IndianOrganized/
 
 # Organization template
 # Available variables: {category}, {title}, {year}, {season}, {episode}, {quality}, {ext}

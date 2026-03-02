@@ -164,6 +164,21 @@ def organize(ctx, execute):
 
 
 @cli.command()
+@click.option('--execute', is_flag=True, help='Execute removal (default is dry-run)')
+@click.pass_context
+def remove_duplicates(ctx, execute):
+    """Remove duplicate files (keeping the best quality version)."""
+    display_banner()
+    config = ctx.obj['config']
+    db = ctx.obj['db']
+    
+    organizer = FileOrganizer(config, db)
+    stats = organizer.remove_duplicates(dry_run=not execute)
+    
+    console.print(f"\n[bold green]✓ Duplicate removal complete![/bold green]")
+
+
+@cli.command()
 @click.pass_context
 def stats(ctx):
     """Display processing statistics."""

@@ -25,18 +25,7 @@ class MetadataEnricher:
     async def search_tmdb(self, session: aiohttp.ClientSession, 
                           title: str, year: Optional[str] = None, 
                           media_type: str = "movie") -> Optional[Dict[str, Any]]:
-        """
-        Search TMDB for a title.
-        
-        Args:
-            session: aiohttp session
-            title: Title to search for
-            year: Optional year
-            media_type: 'movie' or 'tv'
-        
-        Returns:
-            TMDB data or None
-        """
+        """Search TMDB for a title."""
         if not self.config.tmdb_api_key:
             return None
         
@@ -55,22 +44,22 @@ class MetadataEnricher:
                     params['first_air_date_year'] = year
             
             async with session.get(endpoint, params=params) as response:
-                if response.status == 200:
-                    data = await response.json()
+                if response.status != 200:
+                    return None
                     
-                    if data.get('results'):
-                        # Return first result
-                        result = data['results'][0]
-                        
-                        # Get additional details
-                        detail_endpoint = f"{self.tmdb_base_url}/{media_type}/{result['id']}"
-                        async with session.get(detail_endpoint, params={'api_key': self.config.tmdb_api_key}) as detail_response:
-                            if detail_response.status == 200:
-                                return await detail_response.json()
-                        
-                        return result
+                data = await response.json()
+                results = data.get('results')
+                if not results:
+                    return None
                     
-                return None
+                # Return first result with extra details
+                result = results[0]
+                detail_endpoint = f"{self.tmdb_base_url}/{media_type}/{result['id']}"
+                async with session.get(detail_endpoint, params={'api_key': self.config.tmdb_api_key}) as detail_response:
+                    if detail_response.status == 200:
+                        return await detail_response.json()
+                
+                return result
                 
         except Exception as e:
             console.print(f"[red]TMDB API error: {e}[/red]")

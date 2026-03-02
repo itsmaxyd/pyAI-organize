@@ -137,21 +137,11 @@ class DuplicateDetector:
         return variant_groups
     
     def determine_best_file(self, file_ids: List[int]) -> int:
-        """
-        Determine the best file to keep from a duplicate group.
-        
-        Args:
-            file_ids: List of file IDs in duplicate group
-        
-        Returns:
-            File ID of the best file
-        """
+        """Determine the best file to keep from a duplicate group."""
         strategy = self.config.duplicates.strategy
         
         with self.db.get_connection() as conn:
             cursor = conn.cursor()
-            
-            # Get file details
             placeholders = ','.join('?' * len(file_ids))
             cursor.execute(f"""
                 SELECT f.id, f.file_size, f.modified_at, m.width, m.height, m.bitrate
@@ -159,33 +149,30 @@ class DuplicateDetector:
                 LEFT JOIN metadata m ON f.id = m.file_id
                 WHERE f.id IN ({placeholders})
             """, file_ids)
-            
             files = [dict(row) for row in cursor.fetchall()]
         
         if not files:
             return file_ids[0]
         
-        # Apply strategy
+        # Guard: Single file in list
+        if len(files) == 1:
+            return files[0]['id']
+
+        # Apply strategy with clear prioritization
         if strategy == 'keep_highest_quality':
-            # Sort by resolution (width * height), then bitrate, then file size
             best = max(files, key=lambda f: (
-                (f['width'] or 0) * (f['height'] or 0),
-                f['bitrate'] or 0,
-                f['file_size'] or 0
+                (f.get('width') or 0) * (f.get('height') or 0),
+                f.get('bitrate') or 0,
+                f.get('file_size') or 0
             ))
-            return best['id']
-        
         elif strategy == 'keep_oldest':
-            best = min(files, key=lambda f: f['modified_at'] or '')
-            return best['id']
-        
+            best = min(files, key=lambda f: f.get('modified_at') or '9999-12-31')
         elif strategy == 'keep_newest':
-            best = max(files, key=lambda f: f['modified_at'] or '')
-            return best['id']
-        
-        else:  # Default to largest file
-            best = max(files, key=lambda f: f['file_size'] or 0)
-            return best['id']
+            best = max(files, key=lambda f: f.get('modified_at') or '0000-00-00')
+        else:  # Largest file
+            best = max(files, key=lambda f: f.get('file_size') or 0)
+            
+        return best['id']
     
     def save_duplicate_group(self, file_ids: List[int], duplicate_type: str) -> int:
         """

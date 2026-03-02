@@ -4,8 +4,7 @@ import asyncio
 import json
 import subprocess
 from pathlib import Path
-from typing import Dict, Any, Optional, List
-from datetime import datetime
+from typing import Dict, Any, Optional, List, TypedDict
 from concurrent.futures import ThreadPoolExecutor
 from tqdm import tqdm
 from rich.console import Console
@@ -15,6 +14,20 @@ from utils import parse_filename
 from config import Config
 
 console = Console()
+
+
+class VideoMetadata(TypedDict, total=False):
+    """Structured video metadata fields."""
+    width: Optional[int]
+    height: Optional[int]
+    resolution: Optional[str]
+    codec_video: Optional[str]
+    bitrate: Optional[int]
+    framerate: Optional[float]
+    duration: Optional[float]
+    codec_audio: Optional[str]
+    audio_channels: Optional[int]
+    file_creation_date: Optional[str]
 
 
 class MetadataExtractor:
@@ -50,13 +63,13 @@ class MetadataExtractor:
         except (FileNotFoundError, subprocess.TimeoutExpired):
             return False
     
-    def extract_with_pymediainfo(self, file_path: Path) -> Dict[str, Any]:
+    def extract_with_pymediainfo(self, file_path: Path) -> VideoMetadata:
         """Extract metadata using pymediainfo."""
         try:
             from pymediainfo import MediaInfo
             
             media_info = MediaInfo.parse(str(file_path))
-            metadata = {}
+            metadata: VideoMetadata = {}
             
             # Video track
             for track in media_info.tracks:
@@ -65,8 +78,8 @@ class MetadataExtractor:
                     metadata['height'] = track.height
                     metadata['resolution'] = f"{track.width}x{track.height}" if track.width and track.height else None
                     metadata['codec_video'] = track.codec_id or track.format
-                    metadata['bitrate'] = track.bit_rate
-                    metadata['framerate'] = track.frame_rate
+                    metadata['bitrate'] = int(track.bit_rate) if track.bit_rate else None
+                    metadata['framerate'] = float(track.frame_rate) if track.frame_rate else None
                     metadata['duration'] = track.duration / 1000.0 if track.duration else None  # Convert to seconds
                     
                 elif track.track_type == "Audio":
@@ -84,30 +97,20 @@ class MetadataExtractor:
             console.print(f"[red]pymediainfo error for {file_path.name}: {e}[/red]")
             return {}
     
-    def extract_with_ffprobe(self, file_path: Path) -> Dict[str, Any]:
+    def extract_with_ffprobe(self, file_path: Path) -> VideoMetadata:
         """Extract metadata using ffprobe."""
         try:
             cmd = [
-                'ffprobe',
-                '-v', 'quiet',
-                '-print_format', 'json',
-                '-show_format',
-                '-show_streams',
-                str(file_path)
+                'ffprobe', '-v', 'quiet', '-print_format', 'json',
+                '-show_format', '-show_streams', str(file_path)
             ]
             
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=30
-            )
-            
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
             if result.returncode != 0:
                 return {}
             
             data = json.loads(result.stdout)
-            metadata = {}
+            metadata: VideoMetadata = {}
             
             # Extract from format
             if 'format' in data:
@@ -116,25 +119,26 @@ class MetadataExtractor:
                 metadata['bitrate'] = int(fmt.get('bit_rate', 0))
                 
                 if 'tags' in fmt:
-                    creation_time = fmt['tags'].get('creation_time')
-                    if creation_time:
+                    if creation_time := fmt['tags'].get('creation_time'):
                         metadata['file_creation_date'] = creation_time
             
             # Extract from streams
             if 'streams' in data:
                 for stream in data['streams']:
                     if stream['codec_type'] == 'video':
-                        metadata['width'] = stream.get('width')
-                        metadata['height'] = stream.get('height')
-                        metadata['resolution'] = f"{stream.get('width')}x{stream.get('height')}" if stream.get('width') and stream.get('height') else None
+                        w, h = stream.get('width'), stream.get('height')
+                        metadata['width'] = w
+                        metadata['height'] = h
+                        metadata['resolution'] = f"{w}x{h}" if w and h else None
                         metadata['codec_video'] = stream.get('codec_name')
                         
                         # Frame rate
                         if 'r_frame_rate' in stream:
                             try:
                                 num, den = stream['r_frame_rate'].split('/')
-                                metadata['framerate'] = float(num) / float(den)
-                            except:
+                                if float(den) != 0:
+                                    metadata['framerate'] = float(num) / float(den)
+                            except (ValueError, ZeroDivisionError):
                                 pass
                     
                     elif stream['codec_type'] == 'audio':
@@ -151,55 +155,34 @@ class MetadataExtractor:
             console.print(f"[red]ffprobe error for {file_path.name}: {e}[/red]")
             return {}
     
-    def extract_metadata(self, file_path: Path) -> Dict[str, Any]:
-        """
-        Extract metadata using available tool.
-        
-        Args:
-            file_path: Path to video file
-        
-        Returns:
-            Dictionary with metadata
-        """
-        metadata = {}
-        
-        # Try pymediainfo first (faster)
+    def extract_metadata(self, file_path: Path) -> VideoMetadata:
+        """Extract metadata using available tool with priority for pymediainfo."""
         if self.use_pymediainfo:
-            metadata = self.extract_with_pymediainfo(file_path)
+            if metadata := self.extract_with_pymediainfo(file_path):
+                return metadata
         
-        # Fall back to ffprobe if needed
-        if not metadata and self.use_ffprobe:
-            metadata = self.extract_with_ffprobe(file_path)
+        if self.use_ffprobe:
+            return self.extract_with_ffprobe(file_path)
         
-        return metadata
+        return {}
     
     def process_file(self, file_info: Dict[str, Any]) -> bool:
-        """
-        Process a single file: extract metadata and parse filename.
-        
-        Args:
-            file_info: File information from database
-        
-        Returns:
-            True if successful
-        """
+        """Process a single file: extract metadata and parse filename."""
         file_path = Path(file_info['file_path'])
         file_id = file_info['id']
         
         try:
-            # Extract metadata
+            # 1. Extract Metadata
             metadata = self.extract_metadata(file_path)
-            
             if metadata:
                 self.db.add_metadata(file_id, metadata)
             
-            # Parse filename
+            # 2. Parse Filename
             parsed = parse_filename(file_path.name)
             self.db.add_parsed_info(file_id, parsed)
             
-            # Update status
+            # 3. Update Status
             self.db.update_file_status(file_id, 'metadata_extracted')
-            
             return True
             
         except Exception as e:
@@ -207,22 +190,11 @@ class MetadataExtractor:
             return False
     
     async def process_files_async(self, max_workers: Optional[int] = None) -> int:
-        """
-        Process all pending files asynchronously.
-        
-        Args:
-            max_workers: Number of concurrent workers
-        
-        Returns:
-            Number of files processed
-        """
+        """Process all pending files asynchronously."""
         if max_workers is None:
             max_workers = self.config.processing.max_concurrent_metadata
         
-        # Get files that need metadata extraction
-        pending_files = self.db.get_pending_files()
-        
-        # Also get files that were hashed but not yet metadata extracted
+        # Get files that need metadata extraction (status 'pending' or 'hashed', but no metadata record)
         with self.db.get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
@@ -241,11 +213,7 @@ class MetadataExtractor:
         
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             with tqdm(total=len(pending_files), desc="Extracting metadata", unit="file") as pbar:
-                futures = []
-                
-                for file_info in pending_files:
-                    future = executor.submit(self.process_file, file_info)
-                    futures.append(future)
+                futures = [executor.submit(self.process_file, file_info) for file_info in pending_files]
                 
                 for future in futures:
                     try:
@@ -253,21 +221,12 @@ class MetadataExtractor:
                             processed_count += 1
                     except Exception as e:
                         console.print(f"[red]Processing error: {e}[/red]")
-                    
                     pbar.update(1)
         
         console.print(f"[green]Processed {processed_count} files[/green]")
         return processed_count
     
     def process_files(self, max_workers: Optional[int] = None) -> int:
-        """
-        Synchronous wrapper for process_files_async.
-        
-        Args:
-            max_workers: Number of concurrent workers
-        
-        Returns:
-            Number of files processed
-        """
+        """Synchronous wrapper for process_files_async."""
         return asyncio.run(self.process_files_async(max_workers))
 

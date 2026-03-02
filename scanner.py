@@ -76,17 +76,8 @@ class FileScanner:
         return video_files
     
     def index_files(self, files: List[Path]) -> int:
-        """
-        Index discovered files into database.
-        
-        Args:
-            files: List of file paths to index
-        
-        Returns:
-            Number of files indexed
-        """
+        """Index discovered files into database."""
         indexed_count = 0
-        
         console.print("\n[cyan]Indexing files...[/cyan]")
         
         with tqdm(total=len(files), desc="Indexing", unit="file") as pbar:
@@ -95,19 +86,16 @@ class FileScanner:
                     stat = file_path.stat()
                     modified_at = datetime.fromtimestamp(stat.st_mtime)
                     
-                    file_id = self.db.add_file(
+                    self.db.add_file(
                         str(file_path),
                         stat.st_size,
                         modified_at
                     )
-                    
-                    if file_id:
-                        indexed_count += 1
-                    
+                    indexed_count += 1
                 except Exception as e:
-                    console.print(f"[red]Error indexing {file_path}: {e}[/red]")
-                
-                pbar.update(1)
+                    console.print(f"[red]Error indexing {file_path.name}: {e}[/red]")
+                finally:
+                    pbar.update(1)
         
         console.print(f"[green]Indexed {indexed_count} files[/green]")
         return indexed_count
